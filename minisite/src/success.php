@@ -17,11 +17,12 @@ unset( $_SESSION['payment_id'] );
 $chip    = CHIP::get_instance( SECRET_KEY, BRAND_ID );
 $payment = $chip->get_payment( $payment_id );
 
-if ( $payment['status'] != 'paid' ) {
+if ( !is_array( $payment ) || empty( $payment['status'] ) || $payment['status'] !== 'paid' ) {
   echo 'Payment unsuccessful';
+  exit;
 }
 
 // Payment successful
 // Message to output below
 
-echo 'Payment successful. Details: ' . print_r( $payment, true );
+echo 'Payment successful. Payment ID: ' . htmlspecialchars( (string) ( $payment['id'] ?? '' ), ENT_QUOTES, 'UTF-8' );

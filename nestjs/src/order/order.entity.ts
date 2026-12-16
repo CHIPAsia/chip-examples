@@ -26,6 +26,9 @@ export class OrderEntity {
   @Column({ default: "pending" })
   status: string;
 
+  @Column({ default: "MYR" })
+  currency: string;
+
   @CreateDateColumn()
   createdDate: Date;
 
