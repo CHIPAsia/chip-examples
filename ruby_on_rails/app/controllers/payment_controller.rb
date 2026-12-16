@@ -6,6 +6,7 @@ class PaymentController < ApplicationController
     @status = params[:status]
 
     product = Product.SAMPLE_PRODUCT[rand(1..19)]
+    session[:sample_product] = { "title" => product[:title], "price" => product[:price] }
     @form = {
       title: product[:title],
       email: "no-reply@chip-in.asia",
@@ -27,10 +28,16 @@ class PaymentController < ApplicationController
   end
 
   def create
+    product = session[:sample_product]
+    if product.blank?
+      redirect_to action: 'index', payment_status: "fail"
+      return
+    end
+
     record = Order.new
     record.customer_email = permitted_params[:customer_email]
-    record.product_name = permitted_params[:product_name]
-    record.product_price = permitted_params[:product_price].to_f * 100
+    record.product_name = product["title"]
+    record.product_price = product["price"].to_f * 100
 
     if record.save
       status = "success"
@@ -79,7 +86,7 @@ class PaymentController < ApplicationController
 
   def callbackPaymentSuccess
     publicKey = @api.getPublicKey
-    verify_signature(publicKey)
+    return unless verify_signature(publicKey)
 
     update_order_status
     render json: {"status" => "CALLBACK: OK"}, status: 200
@@ -87,7 +94,7 @@ class PaymentController < ApplicationController
 
   def webhookPayment
     publicKey = ENV['CHIP_PUBLIC_KEY_FOR_WEBHOOK']
-    verify_signature(publicKey)
+    return unless verify_signature(publicKey)
 
     update_order_status
     render json: {"status" => "WEBHOOK: OK"}, status: 200
@@ -96,7 +103,7 @@ class PaymentController < ApplicationController
   private
 
   def permitted_params
-    params.permit(:product_name, :product_price, :customer_email, :is_direct_post)
+    params.permit(:customer_email, :is_direct_post)
   end
   
   def signature_header_exist
@@ -112,8 +119,9 @@ class PaymentController < ApplicationController
     verified = @api.verify(request.raw_post, @signature, publicKey)
     if !verified
       render json: {"error" => "X-Signature Mismatch"}, status: 400
-      return
+      return false
     end
+    true
   end
 
   def update_order_status

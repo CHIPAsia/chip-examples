@@ -15,10 +15,14 @@ bWrqESwpLPBjXjREYwGY0/XY+mRvGGToJ8+HPBLRVFTtAgMBAAE=
 
 public_key = OpenSSL::PKey::RSA.new(public_key_str)
 
-signature = Base64.decode64(request.headers['x-signature'])
+signature_header = request.headers['x-signature']
+raise 'X-Signature header missing' if signature_header.nil? || signature_header.empty?
 
-unless !public_key.verify(OpenSSL::Digest::SHA256.new, signature, request.raw_post)
+signature = Base64.strict_decode64(signature_header)
+
+unless public_key.verify(OpenSSL::Digest::SHA256.new, signature, request.raw_post)
   puts 'Openssl Verify Failed!'
+  raise 'Openssl Verify Failed!'
 end
 
 data = JSON.parse(request.raw_post, symbolize_names: true)
