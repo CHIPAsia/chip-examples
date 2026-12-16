@@ -21,8 +21,12 @@ export class AppController {
 
   @Get()
   @Render("index")
-  async root(@Query() query): Promise<any> {
+  async root(
+    @Query() query,
+    @Session() session: Record<string, any>
+  ): Promise<any> {
     const product = PRODUCTS[Math.floor(Math.random() * PRODUCTS.length)];
+    session.product = product;
 
     // get order from db
     const orders = await this.orderService.order();
@@ -70,15 +74,31 @@ export class AppController {
 
   @Post("/payment")
   async payment(@Req() req: Request, @Res() res: Response, @Session() session: Record<string, any>) {
-    const inputs = req.body;
+    const inputs = req.body || {};
+    const selectedProduct = session.product;
 
-    const price_in_cent = parseFloat(inputs["product_price"]) * 100;
+    if (!selectedProduct) {
+      res.status(422).send("No product selected");
+      return;
+    }
+
+    const customerEmail = inputs["client_email"];
+    if (!customerEmail || !/^\S+@\S+\.\S+$/.test(customerEmail)) {
+      res.status(422).send("Invalid email");
+      return;
+    }
+
+    const price_in_cent = Math.round(parseFloat(selectedProduct.price) * 100);
+    if (!Number.isFinite(price_in_cent) || price_in_cent <= 0) {
+      res.status(422).send("Invalid product price");
+      return;
+    }
 
     // create order
     const order = await this.orderService.createOrder({
-      product_name: inputs["product_name"],
+      product_name: selectedProduct.title,
       product_price: price_in_cent,
-      customer_email: inputs["client_email"],
+      customer_email: customerEmail,
     });
 
     // setup api payload
@@ -142,6 +162,10 @@ export class CallbackController {
       throw new HttpException(error.message, 400);
     }
 
+    if (!signature || !content) {
+      throw new HttpException("X-Signature header or body missing", 400);
+    }
+
     const fetcher = await fetch(
       "https://gate.chip-in.asia/api/v1/public_key/",
       {
@@ -149,12 +173,15 @@ export class CallbackController {
           Authorization: `Bearer ${process.env.CHIP_API_KEY}`,
         },
       }
-    ).then((res) => res.json());
-    const pub_key = await fetcher.toString();
+    );
+    if (!fetcher.ok) {
+      throw new HttpException("Failed to fetch public key", 502);
+    }
+    const pub_key = (await fetcher.json()).toString();
     
     const is_verified = apiInstance.verify(
       content,
-      Buffer.from(signature, "base64").toString(),
+      Buffer.from(signature, "base64"),
       pub_key
     );
 
@@ -189,9 +216,13 @@ export class WebhookController {
       throw new HttpException(error.message, 400);
     }
 
+    if (!signature || !content) {
+      throw new HttpException("X-Signature header or body missing", 400);
+    }
+
     const is_verified = apiInstance.verify(
       content,
-      Buffer.from(signature, "base64").toString(),
+      Buffer.from(signature, "base64"),
       pub_key
     );
 

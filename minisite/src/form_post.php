@@ -3,6 +3,21 @@
 require( 'api.php' );
 require( 'configuration.php' );
 
+$name  = isset( $_POST['name'] ) ? trim( $_POST['name'] ) : '';
+$email = isset( $_POST['email'] ) ? trim( $_POST['email'] ) : '';
+
+if ( '' === $name || !filter_var( $email, FILTER_VALIDATE_EMAIL ) ) {
+  http_response_code( 400 );
+  exit( 'Invalid input' );
+}
+
+$price = (int) PRODUCT_PRICE_CENTS;
+
+if ( $price <= 0 ) {
+  http_response_code( 500 );
+  exit;
+}
+
 $params = array(
   'success_callback' => SITE_URL . '/src/callback.php',
   'success_redirect' => SUCCESS_REDIRECT,
@@ -19,22 +34,23 @@ $params = array(
     'products' => array(
       array(
         'name'  => PRODUCT_NAME,
-        'price' => round( $_REQUEST['amount'] * 100 ),
+        'price' => $price,
       ),
     ),
   ),
 
   'client' => array(
-    'email'     => $_REQUEST['email'],
-    'full_name' => substr( $_REQUEST['name'], 0, 128 ),
+    'email'     => $email,
+    'full_name' => substr( $name, 0, 128 ),
   ),
 );
 
 $chip    = CHIP::get_instance( SECRET_KEY, BRAND_ID );
 $payment = $chip->create_payment( $params );
 
-if ( !array_key_exists( 'id', $payment ) ) {
+if ( !is_array( $payment ) || empty( $payment['id'] ) || empty( $payment['checkout_url'] ) ) {
   error_log( 'create payment failed. message: ' . print_r( $payment, true ) );
+  http_response_code( 502 );
   exit;
 }
 
@@ -43,3 +59,4 @@ session_start();
 $_SESSION['payment_id'] = $payment['id'];
 
 header('Location: ' . $payment['checkout_url']);
+exit;

@@ -29,15 +29,19 @@ class CHIP
 
   public function payment_methods($currency, $language)
   {
-    return $this->call(
-      'GET',
-      "/payment_methods/?brand_id={$this->brand_id}&currency={$currency}&language={$language}"
-    );
+    $query = http_build_query(array(
+      'brand_id' => $this->brand_id,
+      'currency' => $currency,
+      'language' => $language,
+      'amount'   => defined('PRODUCT_PRICE_CENTS') ? PRODUCT_PRICE_CENTS : 1000,
+    ));
+
+    return $this->call('GET', "/payment_methods/?{$query}");
   }
 
   public function get_payment($payment_id)
   {
-    $result = $this->call('GET', "/purchases/{$payment_id}/");
+    $result = $this->call('GET', '/purchases/' . rawurlencode($payment_id) . '/');
     return $result;
   }
 
@@ -49,7 +53,7 @@ class CHIP
 
   public function refund_payment($payment_id, $params)
   {
-    $result = $this->call('POST', "/purchases/{$payment_id}/refund/", $params);
+    $result = $this->call('POST', '/purchases/' . rawurlencode($payment_id) . '/refund/', $params);
 
     return $result;
   }
@@ -127,7 +131,8 @@ class CHIP
       curl_setopt($ch, CURLOPT_POSTFIELDS, $params);
     }
 
-    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, 0);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, true);
+    curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, 2);
     curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
     curl_setopt($ch, CURLOPT_FRESH_CONNECT, 1);
     curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
