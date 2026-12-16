@@ -99,6 +99,7 @@ export class AppController {
       product_name: selectedProduct.title,
       product_price: price_in_cent,
       customer_email: customerEmail,
+      currency: "MYR",
     });
 
     // setup api payload
@@ -114,6 +115,7 @@ export class AppController {
     purchase.failure_redirect = "http://localhost:3000?status=fail";
     purchase.success_callback = `${process.env.BASE_URL_FOR_WEBHOOK}/api/callback/payment-success`;
     purchase.brand_id = process.env.CHIP_BRAND_ID;
+    purchase.reference = String(order.id);
     purchase.client = client;
     purchase.purchase = details;
 
@@ -191,7 +193,7 @@ export class CallbackController {
     }
 
     console.log("CALLBACK: X-Signature Ok!");
-    this.orderService.updateOrderStatus(req.body.id, req.body.status);
+    await this.orderService.applyPaymentStatus(req.body.id, req.body.status, req.body);
     res.status(HttpStatus.OK).json({
       message: "CALLBACK OK!",
     });
@@ -203,7 +205,7 @@ export class WebhookController {
   constructor(private orderService: OrderService) {}
 
   @Post("/api/webhook/payment")
-  paymentSuccess(@Req() req: RawBodyRequest<Request>, @Res() res: Response) {
+  async paymentSuccess(@Req() req: RawBodyRequest<Request>, @Res() res: Response) {
     let signature: string;
     let content: any;
     const pub_key = process.env.CHIP_PUBLIC_KEY_FOR_WEBHOOK;
@@ -232,7 +234,7 @@ export class WebhookController {
     }
 
     console.log("WEBHOOK: X-Signature Ok!");
-    this.orderService.updateOrderStatus(req.body.id, req.body.event_type);
+    await this.orderService.applyPaymentStatus(req.body.id, req.body.event_type, req.body);
     res.status(HttpStatus.OK).json({
       message: "WEBHOOK OK!",
     });

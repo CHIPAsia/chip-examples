@@ -54,6 +54,7 @@ class Controller extends BaseController
         $order->product_name = $product->title;
         $order->product_price = $price_in_cent; // to get value in cents
         $order->customer_email = $inputs['client_email'];
+        $order->currency = 'MYR';
         $order->save();
 
         // setup api payload
@@ -69,6 +70,7 @@ class Controller extends BaseController
 
         $purchase = new \Chip\Model\Purchase();
         $purchase->order_id = $order->id;
+        $purchase->reference = (string) $order->id;
         $purchase->client = $client;
         $purchase->purchase = $details;
         $purchase->brand_id = env('CHIP_BRAND_ID');

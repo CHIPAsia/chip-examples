@@ -38,6 +38,7 @@ class PaymentController < ApplicationController
     record.customer_email = permitted_params[:customer_email]
     record.product_name = product["title"]
     record.product_price = product["price"].to_f * 100
+    record.currency = "MYR"
 
     if record.save
       status = "success"
@@ -58,6 +59,7 @@ class PaymentController < ApplicationController
 
     purchase = Chip::Models::Purchase.new
     purchase.order_id = record.id
+    purchase.reference = record.id.to_s
     purchase.client = client
     purchase.purchase = details
     purchase.brand_id = ENV['CHIP_BRAND_ID']
@@ -88,7 +90,8 @@ class PaymentController < ApplicationController
     publicKey = @api.getPublicKey
     return unless verify_signature(publicKey)
 
-    update_order_status
+    payload = webhook_payload
+    return unless update_order_status(payload, payload["status"])
     render json: {"status" => "CALLBACK: OK"}, status: 200
   end
 
@@ -96,7 +99,8 @@ class PaymentController < ApplicationController
     publicKey = ENV['CHIP_PUBLIC_KEY_FOR_WEBHOOK']
     return unless verify_signature(publicKey)
 
-    update_order_status
+    payload = webhook_payload
+    return unless update_order_status(payload, payload["event_type"])
     render json: {"status" => "WEBHOOK: OK"}, status: 200
   end
 
@@ -124,13 +128,58 @@ class PaymentController < ApplicationController
     true
   end
 
-  def update_order_status
-    record = Order.where(["txn_id = ?", request["id"]]).order(created_at: :desc).take!
-    if !record.present?
-      render json: {"error" => "Record for transaction ID: #{request["id"]} not found"}, status: 400
-      return
+  def webhook_payload
+    JSON.parse(request.raw_post)
+  rescue JSON::ParserError
+    {}
+  end
+
+  def update_order_status(payload, status)
+    record = Order.where(["txn_id = ?", payload["id"]]).order(created_at: :desc).first
+    if record.nil?
+      render json: {"error" => "Record for transaction ID: #{payload["id"]} not found"}, status: 404
+      return false
     end
-    record.status = request["status"]
+
+    if payload["reference"].to_s != record.id.to_s
+      render json: {"error" => "Reference mismatch"}, status: 400
+      return false
+    end
+
+    brand = ENV['CHIP_BRAND_ID'].to_s
+    if brand.present? && payload["brand_id"].to_s != brand
+      render json: {"error" => "Brand mismatch"}, status: 400
+      return false
+    end
+
+    allowed = %w[paid failed error pending cancelled purchase.paid purchase.payment_failure purchase.cancelled]
+    if !status.is_a?(String) || !allowed.include?(status)
+      render json: {"error" => "Invalid status"}, status: 400
+      return false
+    end
+
+    purchase = payload["purchase"].is_a?(Hash) ? payload["purchase"] : {}
+    payment = payload["payment"].is_a?(Hash) ? payload["payment"] : {}
+    amount = purchase.key?("total") ? purchase["total"] : payment["amount"]
+    currency = purchase.key?("currency") ? purchase["currency"] : payment["currency"]
+
+    if amount.nil? || amount.to_f.round != record.product_price.to_f.round
+      render json: {"error" => "Amount mismatch"}, status: 400
+      return false
+    end
+
+    if currency.to_s.upcase != record.currency.to_s.upcase
+      render json: {"error" => "Currency mismatch"}, status: 400
+      return false
+    end
+
+    paid = %w[paid purchase.paid]
+    if paid.include?(record.status)
+      return true
+    end
+
+    record.status = status
     record.save
+    true
   end
 end
