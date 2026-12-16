@@ -6,7 +6,7 @@ class PaymentController < ApplicationController
     @status = params[:status]
 
     product = Product.SAMPLE_PRODUCT[rand(1..19)]
-    session[:sample_product] = { title: product[:title], price: product[:price] }
+    session[:sample_product] = { "title" => product[:title], "price" => product[:price] }
     @form = {
       title: product[:title],
       email: "no-reply@chip-in.asia",
@@ -36,8 +36,8 @@ class PaymentController < ApplicationController
 
     record = Order.new
     record.customer_email = permitted_params[:customer_email]
-    record.product_name = product[:title]
-    record.product_price = product[:price].to_f * 100
+    record.product_name = product["title"]
+    record.product_price = product["price"].to_f * 100
 
     if record.save
       status = "success"
